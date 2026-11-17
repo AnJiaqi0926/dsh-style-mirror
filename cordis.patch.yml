@@ -1,13 +1,13 @@
 # 文风镜像（dsh-style-mirror）bundle 层：插入一行插件。
-# 安装方式（推荐一键脚本）：dsh plugin --profile <配置档> add "file:<本目录>"
+# 安装方式：dsh plugin --profile <配置档> add dsh-style-mirror
+# （本地目录：dsh plugin --profile <配置档> add "link:<插件目录>"）
 # 该命令会安装依赖并把本 bundle 追加到 dsh.profile.bundles，无需手改配置档文件。
 - insert:
     - id: style-mirror
       name: 'dsh-style-mirror'
       config:
-        # 参考库的初始值；也可以在界面里随时改，改后以界面选择为准。
-        # 指向“参考库根目录”（里面按场景分子文件夹）即可自动识别场景。
-        materialsDir: 'J:\AI产出\仿照文笔去AI味插件\素材'
+        # 参考库根目录。留空则由用户在界面里选；指向“参考库根目录”（里面按场景分子文件夹）即可自动识别场景。
+        materialsDir: ''
         intensity: standard
         maxPromptChars: 7000
         # PDF 最多读多少页；pdfTool: auto（有 pdftotext 就优先用）| builtin | off
