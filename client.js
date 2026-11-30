@@ -51,6 +51,7 @@ window.__ModuleLoader__.load({
         sceneLocked: '已锁定',
         sceneDetected: '自动识别',
         scenePending: '等待首轮消息后自动识别',
+        sceneScoped: '仅当前对话',
         sceneUnmatched: '本轮未匹配场景（不套用素材，只给场景对照表）',
         sceneHint: '点某个场景可固定使用；点"自动"恢复按消息识别。',
         scenes: '个场景',
@@ -105,6 +106,7 @@ window.__ModuleLoader__.load({
         sceneLocked: 'Pinned',
         sceneDetected: 'Detected',
         scenePending: 'Waiting for the first message',
+        sceneScoped: 'this chat only',
         sceneUnmatched: 'No scene matched this turn (index only, no corpus samples)',
         sceneHint: 'Click a scene to pin it; "Auto" restores detection.',
         scenes: 'scenes',
@@ -311,6 +313,16 @@ window.__ModuleLoader__.load({
     function StyleMirror(props) {
       const t = props.dict
       const ctx = props.ctx
+      const sessionId = (() => {
+        const value = props.sessionId
+        if (typeof value === 'string') return value
+        if (value && typeof value === 'object') {
+          if (typeof value.sessionId === 'string') return value.sessionId
+          if (typeof value.id === 'string') return value.id
+        }
+        return ''
+      })()
+      const sessionQuery = sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : ''
       const initial = props.initial || {}
       const [state, setState] = React.useState(initial.state || null)
       const [open, setOpen] = React.useState(Boolean(initial.open))
@@ -324,14 +336,14 @@ window.__ModuleLoader__.load({
 
       const refresh = React.useCallback(async () => {
         try {
-          const data = await call('/state')
+          const data = await call('/state' + sessionQuery)
           setState(data)
           return data
         } catch (error) {
           setMessage(t.failed + '：' + (error && error.message ? error.message : error))
           return null
         }
-      }, [t])
+      }, [t, sessionQuery])
 
       React.useEffect(() => {
         refresh()
@@ -386,7 +398,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setState((current) => (current ? { ...current, enabled: next } : current))
         try {
-          const data = await call('/toggle', { enabled: next })
+          const data = await call('/toggle', { enabled: next, sessionId })
           setState(data)
           if (next && data && !data.ready) setOpen(true)
           setMessage(next ? (data && data.ready ? t.on : t.enabling) : t.off)
@@ -402,7 +414,7 @@ window.__ModuleLoader__.load({
         if (!dir || !dir.trim()) return
         setBusy(true)
         try {
-          const data = await call('/config', { materialsDir: dir.trim() })
+          const data = await call('/config', { materialsDir: dir.trim(), sessionId })
           setState(data)
           setEditing(false)
           setMessage(data && data.ready ? t.ready : t.failed)
@@ -434,7 +446,7 @@ window.__ModuleLoader__.load({
       const reload = async () => {
         setBusy(true)
         try {
-          const data = await call('/rebuild', {})
+          const data = await call('/rebuild', { sessionId })
           setState(data)
           setMessage(data && data.ready ? t.ready : t.failed)
         } catch (error) {
@@ -447,7 +459,7 @@ window.__ModuleLoader__.load({
       const setIntensity = async (intensity) => {
         setBusy(true)
         try {
-          const data = await call('/intensity', { intensity })
+          const data = await call('/intensity', { intensity, sessionId })
           setState(data)
           setPreview(null)
         } catch (error) {
@@ -461,7 +473,7 @@ window.__ModuleLoader__.load({
         if (busy) return
         setBusy(true)
         try {
-          const data = await call('/scene', { mode })
+          const data = await call('/scene', { mode, sessionId })
           setState(data)
           setPreview(null)
         } catch (error) {
@@ -477,7 +489,7 @@ window.__ModuleLoader__.load({
           return
         }
         try {
-          const data = await call('/preview')
+          const data = await call('/preview' + sessionQuery)
           setPreview(data && data.prompt ? data.prompt : (data && data.error) || '')
         } catch (error) {
           setPreview(t.failed + '：' + (error && error.message ? error.message : error))
@@ -652,6 +664,9 @@ window.__ModuleLoader__.load({
                 detected && detected.matched === false && !pinned
                   ? h('span', { className: 'dsm-badge', 'data-level': 'low' }, t.waiting)
                   : null,
+                sessionId
+                  ? h('span', { className: 'dsm-badge' }, t.sceneScoped)
+                  : null,
                 activeScene && activeScene.genreLabel
                   ? h('span', { className: 'dsm-badge' }, activeScene.genreLabel)
                   : null,
@@ -712,12 +727,18 @@ window.__ModuleLoader__.load({
       inject: ['slots'],
       apply(ctx) {
         const dict = DICT[detectLang(ctx)] || DICT.zh
-        const Bound = (props) => h(StyleMirror, { dict, ctx, initial: props && props.initial })
+        const Bound = (props) => h(StyleMirror, {
+          dict,
+          ctx,
+          initial: props && props.initial,
+          sessionId: props && props.sessionId,
+        })
         ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
           name: 'conversation.input.left',
           id: 'style-mirror',
           order: 40,
           label: dict.title,
+          inject: (sessionId) => ({ sessionId }),
         }, Bound))
       },
     }

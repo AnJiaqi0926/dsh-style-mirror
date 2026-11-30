@@ -45,6 +45,17 @@ export function apply(ctx, config) {
   const server = ctx.get?.('webServer') ?? ctx.webServer
   if (!server || typeof server.register !== 'function') return
 
+  const readSessionId = (req, body) => {
+    try {
+      if (body && typeof body.sessionId === 'string') return body.sessionId.trim()
+      const url = new URL(req.url || '/', 'http://localhost')
+      const value = url.searchParams.get('sessionId')
+      return typeof value === 'string' ? value.trim() : ''
+    } catch {
+      return ''
+    }
+  }
+
   const guard = (req, res, method) => {
     if (req.method !== method) {
       sendJson(res, 405, { error: 'method-not-allowed' })
@@ -65,7 +76,7 @@ export function apply(ctx, config) {
       try {
         await ready
         await store.rebuild(false).catch(() => {})
-        sendJson(res, 200, store.snapshot())
+        sendJson(res, 200, store.snapshot(readSessionId(req)))
       } catch (error) {
         sendJson(res, 500, { error: 'state-failed', message: messageOf(error) })
       }
@@ -79,7 +90,7 @@ export function apply(ctx, config) {
       if (!guard(req, res, 'GET')) return
       try {
         await ready
-        sendJson(res, 200, store.preview())
+        sendJson(res, 200, store.preview(9000, readSessionId(req)))
       } catch (error) {
         sendJson(res, 500, { error: 'preview-failed', message: messageOf(error) })
       }
@@ -150,8 +161,8 @@ export function apply(ctx, config) {
       if (!body || typeof body.enabled !== 'boolean') return sendJson(res, 400, { error: 'bad-request' })
       try {
         await ready
-        const snapshot = await store.setEnabled(body.enabled)
-        sendJson(res, 200, snapshot)
+        await store.setEnabled(body.enabled)
+        sendJson(res, 200, store.snapshot(readSessionId(req, body)))
       } catch (error) {
         sendJson(res, 500, { error: 'toggle-failed', message: messageOf(error) })
       }
@@ -179,7 +190,8 @@ export function apply(ctx, config) {
         if (!info || !info.isDirectory()) {
           return sendJson(res, 400, { error: 'not-a-directory', message: `这个路径不是文件夹：${target}` })
         }
-        const snapshot = await store.setMaterialsDir(target)
+        await store.setMaterialsDir(target)
+        const snapshot = store.snapshot(readSessionId(req, body))
         if (snapshot && snapshot.error) sendJson(res, 200, { ...snapshot, warning: snapshot.error })
         else sendJson(res, 200, snapshot)
       } catch (error) {
@@ -197,7 +209,8 @@ export function apply(ctx, config) {
       if (!body || typeof body.intensity !== 'string') return sendJson(res, 400, { error: 'bad-request' })
       try {
         await ready
-        sendJson(res, 200, await store.setIntensity(body.intensity))
+        await store.setIntensity(body.intensity)
+        sendJson(res, 200, store.snapshot(readSessionId(req, body)))
       } catch (error) {
         sendJson(res, 500, { error: 'intensity-failed', message: messageOf(error) })
       }
@@ -213,7 +226,7 @@ export function apply(ctx, config) {
       if (!body || typeof body.mode !== 'string') return sendJson(res, 400, { error: 'bad-request' })
       try {
         await ready
-        sendJson(res, 200, await store.setScene(body.mode))
+        sendJson(res, 200, await store.setScene(body.mode, readSessionId(req, body)))
       } catch (error) {
         sendJson(res, 500, { error: 'scene-failed', message: messageOf(error) })
       }
@@ -227,7 +240,8 @@ export function apply(ctx, config) {
       if (!guard(req, res, 'POST')) return
       try {
         await ready
-        sendJson(res, 200, await store.rebuild(true))
+        await store.rebuild(true)
+        sendJson(res, 200, store.snapshot(readSessionId(req)))
       } catch (error) {
         sendJson(res, 500, { error: 'rebuild-failed', message: messageOf(error) })
       }
